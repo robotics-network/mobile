@@ -4,7 +4,9 @@ name: Checks
 on:
   pull_request:
   workflow_dispatch:
-concurrency: { group: checks-${{ github.ref }}, cancel-in-progress: true }
+concurrency:
+  group: checks-${{ github.ref }}
+  cancel-in-progress: true
 permissions: { contents: read }
 jobs:
   check:
