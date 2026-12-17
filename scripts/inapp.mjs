@@ -1,0 +1,79 @@
+#!/usr/bin/env node
+// Drive the website the way the app shows it, in a desktop Chromium: phone size, the app's user agent and a
+// stand-in for the app's bridge (window.ReactNativeWebView) that records every message the page sends.
+// Proves the website side of lockstep without a phone: html.in-app is set, the web tab bar and the install
+// banner are hidden, each tab sends the right "nav" message, theme and share go through the bridge.
+//
+//   node scripts/inapp.mjs --base http://austin.robotics.test:8787 [--storage people-member.json]
+//        [--views home,chat,asks,events,messages] [--shots /tmp/inapp] [--dark]
+//        [--resolver 'MAP robotics.test 127.0.0.1, MAP *.robotics.test 127.0.0.1']
+// Needs Playwright (pre-installed in Claude's cloud sessions; elsewhere `npm i -D playwright`).
+// Exit 1 when a check fails. Screenshots: <shots>/inapp-<view>.png.
+import { mkdirSync } from 'node:fs';
+import { createRequire } from 'node:module';
+
+const arg = (k, d) => { const i = process.argv.indexOf('--' + k); return i > 0 ? process.argv[i + 1] : d; };
+const flag = (k) => process.argv.includes('--' + k);
+const base = arg('base');
+if (!base) { console.error('usage: node scripts/inapp.mjs --base <city URL> [--storage state.json]'); process.exit(2); }
+const views = arg('views', 'home,chat,asks,events,messages').split(',');
+const shots = arg('shots', '/tmp/inapp');
+mkdirSync(shots, { recursive: true });
+
+const require = createRequire(import.meta.url);
+let chromium;
+try { ({ chromium } = require('playwright')); } catch { ({ chromium } = await import('playwright')); }
+
+const UA = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148 RoboticsNetworkApp/1.0.0 (ios; bridge 1)';
+const resolver = arg('resolver', '');
+const browser = await chromium.launch({
+  ...(process.env.CHROME ? { executablePath: process.env.CHROME } : {}),
+  args: ['--no-sandbox', ...(resolver ? [`--host-resolver-rules=${resolver}`] : []), `--unsafely-treat-insecure-origin-as-secure=${new URL(base).origin}`],
+});
+const ctx = await browser.newContext({
+  userAgent: UA, viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2,
+  ...(arg('storage') ? { storageState: arg('storage') } : {}),
+});
+// The same things the app injects before the page's own scripts (src/lib/bridge.ts injectedBefore).
+await ctx.addInitScript(() => {
+  window.__appMessages = [];
+  window.ReactNativeWebView = { postMessage: (m) => window.__appMessages.push(JSON.parse(m)) };
+  window.RNApp = { platform: 'ios', version: '1.0.0', bridge: 1 };
+});
+if (flag('dark')) await ctx.addCookies([{ name: 'rn_theme', value: 'dark', url: base }]);
+const page = await ctx.newPage();
+const errors = [];
+page.on('pageerror', (e) => errors.push(e.message));
+
+let fails = 0;
+const ok = (name, cond, extra = '') => { console.log(cond ? '✓' : '✗', name, extra); if (!cond) fails++; };
+
+await page.goto(base.replace(/\/$/, '') + '/app#home', { waitUntil: 'networkidle' });
+ok('html.in-app is set from the user agent', await page.evaluate(() => document.documentElement.classList.contains('in-app')));
+ok('the theme reached the app', await page.evaluate(() => window.__appMessages.some((m) => m.type === 'theme')));
+
+for (const v of views) {
+  await page.evaluate((view) => { location.hash = '#' + view; }, v);
+  await page.waitForFunction((view) => window.__appMessages.some((m) => m.type === 'nav' && m.view === view), v, { timeout: 8000 }).catch(() => {});
+  const r = await page.evaluate((view) => {
+    const vis = (el) => !!el && getComputedStyle(el).display !== 'none' && el.getBoundingClientRect().height > 0;
+    const nav = [...window.__appMessages].reverse().find((m) => m.type === 'nav');
+    return { nav, webTabbar: vis(document.getElementById('tabbar')), install: vis(document.querySelector('.rn-inst')), view };
+  }, v);
+  ok(`#${v}: the app is told this view`, r.nav?.view === v, JSON.stringify(r.nav || {}));
+  ok(`#${v}: the web tab bar is hidden (the app draws it)`, !r.webTabbar);
+  ok(`#${v}: no "Get the app" banner inside the app`, !r.install);
+  await page.screenshot({ path: `${shots}/inapp-${v}.png` });
+}
+
+// Share goes to the phone's share sheet through the bridge (public/js/share.js).
+const shared = await page.evaluate(async () => {
+  try { const m = await import('/js/share.js'); await m.shareSheet({ url: location.origin + '/', title: 'Test', surface: 'inapp-check' }); } catch (e) { return 'error: ' + e.message; }
+  return window.__appMessages.find((m) => m.type === 'share') || null;
+});
+ok('share opens the phone share sheet through the bridge', !!shared && typeof shared === 'object' && shared.url?.startsWith('http'), JSON.stringify(shared));
+ok('no JavaScript errors', errors.length === 0, errors.join(' | '));
+
+await browser.close();
+console.log(fails ? `${fails} check(s) failed` : `in-app: all passed (screenshots in ${shots})`);
+process.exit(fails ? 1 : 0);
