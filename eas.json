@@ -1,0 +1,14 @@
+{
+  "cli": { "version": ">= 16.0.0", "appVersionSource": "remote" },
+  "build": {
+    "development": { "developmentClient": true, "distribution": "internal", "env": { "ROOT_DOMAIN": "robotics.network" } },
+    "preview": { "distribution": "internal", "env": { "ROOT_DOMAIN": "robotics.network" }, "android": { "buildType": "apk" } },
+    "production": { "autoIncrement": true, "env": { "ROOT_DOMAIN": "robotics.network" } }
+  },
+  "submit": {
+    "production": {
+      "ios": { "ascAppId": "SET_AFTER_CREATING_THE_APP_IN_APP_STORE_CONNECT" },
+      "android": { "track": "internal", "releaseStatus": "draft" }
+    }
+  }
+}

@@ -1,0 +1,28 @@
+# Checks on pull requests (about 1 minute). The parity half runs only when the PLATFORM_READ_TOKEN secret
+# exists (a fine-grained token with read access to robotics-network/platform), because that repo is private.
+name: Checks
+on:
+  pull_request:
+  workflow_dispatch:
+concurrency: { group: checks-${{ github.ref }}, cancel-in-progress: true }
+permissions: { contents: read }
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with: { node-version: 22, cache: npm }
+      - run: npm ci --no-audit --no-fund
+      - run: npm run typecheck
+      - run: npm test
+      - name: Parity with the website
+        env: { TOKEN: "${{ secrets.PLATFORM_READ_TOKEN }}" }
+        run: |
+          if [ -z "$TOKEN" ]; then echo "::notice::No PLATFORM_READ_TOKEN: parity skipped (run npm run parity locally)"; exit 0; fi
+          git clone --depth 1 "https://x-access-token:${TOKEN}@github.com/robotics-network/platform.git" ../platform
+          npm run parity
+      - name: Bundles build for iPhone and Android
+        run: npx expo export --platform ios --platform android --output-dir /tmp/exp
+        env: { EXPO_OFFLINE: "1", EXPO_NO_TELEMETRY: "1" }
