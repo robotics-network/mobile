@@ -17,7 +17,7 @@ well on a phone:
 
 | Native in the app | Where (mobile repo) |
 |---|---|
-| Tab bar (Home, Chat, Workbench, Events, Messages), dots, haptics, VoiceOver/TalkBack | src/components/TabBar.tsx, src/lib/tabs.ts |
+| Centered Home button, haptics, VoiceOver/TalkBack | src/components/TabBar.tsx, src/lib/tabs.ts |
 | First-launch network picker | src/components/NetworkPicker.tsx |
 | Share sheet, in-app browser for other sites, mail/phone/maps apps | src/components/Shell.tsx, src/lib/links.ts |
 | Universal links / App Links, `roboticsnetwork://` | app.config.ts, src/app/+native-intent.tsx |
@@ -26,7 +26,8 @@ well on a phone:
 
 The page and the app talk through a small **bridge** (version in `docs/mobile-parity.json` "bridge" and
 `src/lib/bridge.ts` `BRIDGE_VERSION`): the page sends `nav` (public/js/tabbar.js), `theme`
-(public/js/theme.js) and `share` (public/js/share.js); the app only sets `location.hash` or loads a URL. The
+(public/js/theme.js) and `share` (public/js/share.js); the app sets `location.hash`, loads a URL or dispatches `rn-back` to use the visible Back control.
+Keep other destinations in the menu. Hide native Home during full-screen chat. Check thread → channel → list and event → filtered list. The
 website spots the app by its user agent (`RoboticsNetworkApp/<version>`) and sets `html.in-app`, which hides
 what the app draws itself (look.css: web tab bar, the room kept for it; install.js: "Get the app").
 

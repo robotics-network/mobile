@@ -24,7 +24,8 @@ const require = createRequire(import.meta.url);
 let chromium;
 try { ({ chromium } = require('playwright')); } catch { ({ chromium } = await import('playwright')); }
 
-const UA = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148 RoboticsNetworkApp/1.0.0 (ios; bridge 1)';
+const platform = arg('platform','ios');
+const UA = platform === 'android' ? 'Mozilla/5.0 (Linux; Android 15) AppleWebKit/537.36 Chrome/131.0 Mobile Safari/537.36 RoboticsNetworkApp/1.0.0 (android; bridge 1)' : 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148 RoboticsNetworkApp/1.0.0 (ios; bridge 1)';
 const resolver = arg('resolver', '');
 const browser = await chromium.launch({
   ...(process.env.CHROME ? { executablePath: process.env.CHROME } : {}),
@@ -35,11 +36,11 @@ const ctx = await browser.newContext({
   ...(arg('storage') ? { storageState: arg('storage') } : {}),
 });
 // The same things the app injects before the page's own scripts (src/lib/bridge.ts injectedBefore).
-await ctx.addInitScript(() => {
+await ctx.addInitScript((platform) => {
   window.__appMessages = [];
   window.ReactNativeWebView = { postMessage: (m) => window.__appMessages.push(JSON.parse(m)) };
-  window.RNApp = { platform: 'ios', version: '1.0.0', bridge: 1 };
-});
+  window.RNApp = { platform, version: '1.0.0', bridge: 1 };
+}, platform);
 if (flag('dark')) await ctx.addCookies([{ name: 'rn_theme', value: 'dark', url: base }]);
 const page = await ctx.newPage();
 const errors = [];
@@ -65,6 +66,44 @@ for (const v of views) {
   ok(`#${v}: no "Get the app" banner inside the app`, !r.install);
   await page.screenshot({ path: `${shots}/inapp-${v}.png` });
 }
+
+// Use the same fixed commands as the phone. Exercise a real page transition
+// and a reload where ordinary browser Back would leave the app.
+const native = action => page.evaluate(a => window.dispatchEvent(new Event(a)), action);
+const waitNav = (view) => page.waitForFunction(v =>
+  window.__appMessages.filter(m=>m.type==='nav').at(-1)?.view===v, view, {timeout:10000});
+await native('rn-home');
+await waitNav('home');
+await page.click('#navToggle');
+await waitNav('menu');
+await native('rn-back');
+await waitNav('home');
+ok('Android Back closes the menu first', !await page.isVisible('#scrim'));
+await page.click('#navToggle');
+await page.click('#menu a[href="#events"]');
+await waitNav('events');
+ok('Events shows the website Back button', await page.isVisible('#appBack'));
+await native('rn-back');
+await waitNav('home');
+ok('Back returns to Home', !await page.isVisible('#appBack'));
+if (views.includes('chat')) {
+  await page.evaluate(() => { location.hash = '#chat/general'; });
+  await page.waitForSelector('#chat.in-channel');
+  await page.waitForFunction(() => window.__appMessages.filter(m=>m.type==='nav').at(-1)?.hidden.includes('home'));
+  await native('rn-back');
+  await page.waitForSelector('#chat:not(.in-channel)');
+  await page.waitForFunction(() => !window.__appMessages.filter(m=>m.type==='nav').at(-1)?.hidden.includes('home'));
+  ok('Back from chat restores the channel list and Home', await page.isVisible('#chat'));
+}
+// Start outside the app. A same-document hash change keeps Chat in the
+// history even across reloads in some engines, which is a valid Back target.
+await page.goto('about:blank');
+await page.goto(base.replace(/\/$/, '') + '/app#events');
+await waitNav('events');
+await page.waitForSelector('#evHere');
+await native('rn-back');
+await waitNav('home');
+ok('fresh Events link stays in the app on Back', page.url().endsWith('/app#home'));
 
 // Share goes to the phone's share sheet through the bridge (public/js/share.js).
 const shared = await page.evaluate(async () => {

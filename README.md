@@ -2,7 +2,7 @@
 
 The robotics.network apps, built with Expo (React Native). They show the website
 ([robotics-network/platform](https://github.com/robotics-network/platform)) in a native shell, with a native
-tab bar, share sheet, app links and an offline screen, so every feature reaches the apps as soon as it
+centered Home button, share sheet, app links and an offline screen, so every feature reaches the apps as soon as it
 ships on the website.
 
 ```bash

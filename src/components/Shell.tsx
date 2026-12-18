@@ -5,12 +5,13 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ComponentRef } 
 import { ActivityIndicator, BackHandler, Linking, Platform, Share, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { WebView, type WebViewNavigation } from 'react-native-webview';
-import { goToView, injectedBefore, parseMessage, userAgentSuffix } from '../lib/bridge';
+import { injectedBefore, homeScript, pageBackScript, type NavMessage, parseMessage, userAgentSuffix } from '../lib/bridge';
 import { PLATFORM, ROOT, VERSION } from '../lib/config';
-import { classify, isAppPage, isOurs, networkUrl, slugOf, viewOf } from '../lib/links';
+import { classify, isAppPage, isOurs, networkUrl, slugOf } from '../lib/links';
 import { saveNetwork, type SavedNetwork } from '../lib/store';
 import { dark as darkColors, light as lightColors } from '../lib/theme';
 import { Offline } from './Offline';
+import { navigationMode } from '../lib/tabs';
 import { TabBar } from './TabBar';
 
 type Props = { network: SavedNetwork; startUrl?: string | null };
@@ -23,9 +24,7 @@ export function Shell({ network, startUrl }: Props) {
   const extra = useMemo(() => (network.domain ? [network.domain] : []), [network.domain]);
   const [url, setUrl] = useState(startUrl || networkUrl(ROOT, network.slug));
   const [current, setCurrent] = useState(url);
-  const [view, setView] = useState(viewOf(url));
-  const [dots, setDots] = useState({ chat: false, messages: false });
-  const [hidden, setHidden] = useState<string[]>([]);
+  const [nav, setNav] = useState<NavMessage | null>(null);
   const [canGoBack, setCanGoBack] = useState(false);
   const [failed, setFailed] = useState(false);
   const [offline, setOffline] = useState(false);
@@ -35,7 +34,8 @@ export function Shell({ network, startUrl }: Props) {
   const colors = dark ? darkColors : lightColors;
   // Like the website: the tab bar on phone widths, the website's sidebar on wider screens (iPad, look.css 900px).
   const { width } = useWindowDimensions();
-  const tabs = isAppPage(current) && width <= 900;
+  const mode = navigationMode(isAppPage(current) ? nav : null, width);
+  const tabs = mode.home && !offline && !failed;
 
   // A new deep link while the app is open.
   useEffect(() => { if (startUrl) setUrl(startUrl); }, [startUrl]);
@@ -45,11 +45,15 @@ export function Shell({ network, startUrl }: Props) {
   useEffect(() => {
     if (Platform.OS !== 'android') return;
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+      if (mode.pageBack && web.current && !offline && !failed) {
+        web.current.injectJavaScript(pageBackScript);
+        return true;
+      }
       if (canGoBack) { web.current?.goBack(); return true; }
       return false;
     });
     return () => sub.remove();
-  }, [canGoBack]);
+  }, [canGoBack, mode.pageBack, offline, failed]);
 
   const open = useCallback((target: string): boolean => {
     const where = classify(target, ROOT, extra);
@@ -63,17 +67,13 @@ export function Shell({ network, startUrl }: Props) {
     setCanGoBack(nav.canGoBack);
     if (!nav.url || !isOurs(nav.url, ROOT, extra)) return;
     setCurrent(nav.url);
-    if (isAppPage(nav.url)) setView(viewOf(nav.url));
+    if (!isAppPage(nav.url)) setNav(null);
     // Switched network on the website (the network picker): remember it for next time.
     const slug = slugOf(nav.url, ROOT);
     if (slug && slug !== network.slug) saveNetwork({ slug, name: slug });
   }, [extra, network.slug]);
 
-  const pick = useCallback((v: string) => {
-    setView(v);
-    if (isAppPage(current) && slugOf(current, ROOT)) web.current?.injectJavaScript(goToView(v));
-    else setUrl(networkUrl(ROOT, slugOf(current, ROOT) || network.slug, v));
-  }, [current, network.slug]);
+  const pickHome = useCallback(() => web.current?.injectJavaScript(homeScript), []);
 
   const retry = () => { setFailed(false); web.current?.reload(); };
 
@@ -103,6 +103,7 @@ export function Shell({ network, startUrl }: Props) {
           onShouldStartLoadWithRequest={(req) => (req.isTopFrame === false ? true : open(req.url))}
           onOpenWindow={(e) => { const t = e.nativeEvent.targetUrl; if (open(t)) setUrl(t); }}
           onNavigationStateChange={onNav}
+          onLoadStart={() => setNav(null)}
           onLoadEnd={() => setFailed(false)}
           onError={() => setFailed(true)}
           onHttpError={() => { /* the website shows its own error pages */ }}
@@ -114,14 +115,14 @@ export function Shell({ network, startUrl }: Props) {
             if (!isOurs(e.nativeEvent.url, ROOT, extra)) return;
             const m = parseMessage(e.nativeEvent.data);
             if (!m) return;
-            if (m.type === 'nav') { setView(m.view); setDots(m.dots); setHidden(m.hidden); }
+            if (m.type === 'nav' && isAppPage(e.nativeEvent.url)) setNav(m);
             else if (m.type === 'theme') setPageDark(m.dark);
             else if (m.type === 'share') Share.share(Platform.OS === 'ios' ? { url: m.url, message: m.title } : { message: m.title ? `${m.title}\n${m.url}` : m.url, title: m.title }).catch(() => {});
           }}
         />
         {failed || offline ? <Offline colors={colors} offline={offline} onRetry={retry} /> : null}
       </View>
-      {tabs ? <TabBar view={view} dots={dots} hidden={hidden} colors={colors} onPick={pick} /> : null}
+      {tabs && nav ? <TabBar view={nav.view} colors={colors} onPick={pickHome} /> : null}
     </SafeAreaView>
   );
 }
