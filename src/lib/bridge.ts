@@ -2,7 +2,7 @@
 //
 // Website → app: public/js/tabbar.js on robotics.network posts small JSON messages through
 // window.ReactNativeWebView.postMessage when it runs inside the app (.claude/skills/mobile-lockstep/SKILL.md).
-// App → website: the app only ever sets location.hash or loads a URL; it never reads the page.
+// App → website: navigate, or ask the page to activate its own Back control.
 //
 // BRIDGE_VERSION goes up when a message changes shape. The website reads window.RNApp.bridge and keeps
 // answering older versions, because people update apps slowly.
@@ -41,6 +41,10 @@ export function injectedBefore(platform: string, version: string): string {
   const info = JSON.stringify({ platform, version, bridge: BRIDGE_VERSION });
   return `(function(){try{window.RNApp=${info};var d=document.documentElement;if(d)d.classList.add('in-app');}catch(e){}})();true;`;
 }
+
+// Fixed message, with no interpolated URL or page-supplied code.
+export const homeScript = "window.dispatchEvent(new Event('rn-home'));true;";
+export const pageBackScript = "window.dispatchEvent(new Event('rn-back'));true;";
 
 // Moves the members' app to a view without a reload (the same as tapping a link to #view).
 export function goToView(view: string): string {
