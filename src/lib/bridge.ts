@@ -2,14 +2,14 @@
 //
 // Website → app: public/js/tabbar.js on robotics.network posts small JSON messages through
 // window.ReactNativeWebView.postMessage when it runs inside the app (.claude/skills/mobile-lockstep/SKILL.md).
-// App → website: the app only ever sets location.hash or loads a URL; it never reads the page.
+// App → website: navigate, or ask the page to activate its own Back control.
 //
 // BRIDGE_VERSION goes up when a message changes shape. The website reads window.RNApp.bridge and keeps
 // answering older versions, because people update apps slowly.
 
-export const BRIDGE_VERSION = 1;
+export const BRIDGE_VERSION = 2;
 
-export type NavMessage = { type: 'nav'; view: string; dots: { chat: boolean; messages: boolean }; hidden: string[] };
+export type NavMessage = { type: 'nav'; view: string; dots: { chat: boolean; messages: boolean; notifications?: boolean }; hidden: string[] };
 export type ThemeMessage = { type: 'theme'; dark: boolean };
 export type ShareMessage = { type: 'share'; url: string; title: string };
 export type BridgeMessage = NavMessage | ThemeMessage | ShareMessage;
@@ -25,7 +25,8 @@ export function parseMessage(raw: string): BridgeMessage | null {
   if (m.type === 'nav') {
     const view = typeof m.view === 'string' && VIEW.test(m.view) ? m.view : 'home';
     const hidden = Array.isArray(m.hidden) ? m.hidden.filter((v: unknown) => typeof v === 'string' && VIEW.test(v)).slice(0, 20) : [];
-    const dots = { chat: !!m.dots?.chat, messages: !!m.dots?.messages };
+    const dots = { chat: !!m.dots?.chat, messages: !!m.dots?.messages,
+      ...(typeof m.dots?.notifications === 'boolean' ? { notifications: m.dots.notifications } : {}) };
     return { type: 'nav', view, dots, hidden };
   }
   if (m.type === 'theme') return { type: 'theme', dark: !!m.dark };
@@ -41,6 +42,10 @@ export function injectedBefore(platform: string, version: string): string {
   const info = JSON.stringify({ platform, version, bridge: BRIDGE_VERSION });
   return `(function(){try{window.RNApp=${info};var d=document.documentElement;if(d)d.classList.add('in-app');}catch(e){}})();true;`;
 }
+
+// Fixed message, with no interpolated URL or page-supplied code.
+export const homeScript = "window.dispatchEvent(new Event('rn-home'));true;";
+export const pageBackScript = "window.dispatchEvent(new Event('rn-back'));true;";
 
 // Moves the members' app to a view without a reload (the same as tapping a link to #view).
 export function goToView(view: string): string {

@@ -1,40 +1,40 @@
 import * as Haptics from 'expo-haptics';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { SvgXml } from 'react-native-svg';
 import { iconXml, TABS } from '../lib/tabs';
+import type { NavMessage } from '../lib/bridge';
 import type { Palette } from '../lib/theme';
 
-type Props = { view: string; dots: { chat: boolean; messages: boolean }; hidden: string[]; colors: Palette; onPick: (view: string) => void };
+type Props = { nav: NavMessage; colors: Palette; onPick: (view: string) => void };
 
-// The native tab bar: the website's phone tab bar (Home, Chat, Workbench, Events, Messages), drawn
-// natively so it sits above the home indicator, gives haptic feedback and reads well with VoiceOver
-// and TalkBack. Tabs an admin switched off on the website are hidden here too (the bridge says which).
-export function TabBar({ view, dots, hidden, colors, onPick }: Props) {
+export function TabBar({ nav, colors, onPick }: Props) {
   const insets = useSafeAreaInsets();
-  const tabs = TABS.filter((t) => !hidden.includes(t.view));
   return (
-    <View accessibilityRole="tablist" style={[styles.bar, { backgroundColor: colors.panel, borderTopColor: colors.line, paddingBottom: Math.max(insets.bottom, 6) }]}>
-      {tabs.map((t) => {
-        const on = t.view === view;
-        const tint = on ? colors.accent : colors.mute;
-        const dot = t.dot ? dots[t.dot] : false;
+    <View accessibilityRole="tablist" style={[styles.bar, { backgroundColor: colors.bg, borderTopColor: colors.line,
+      paddingHorizontal: Math.max(8, insets.left, insets.right), paddingBottom: Math.max(insets.bottom, 8) }]}>
+      {TABS.map(tab => {
+        const home = tab.view === 'home';
+        // A cached v1 page still supplies its own top buttons.
+        const visible = home || (nav.dots.notifications !== undefined && !nav.hidden.includes(tab.view));
+        const selected = nav.view === tab.view;
+        const unread = tab.view === 'chat' ? nav.dots.chat : !home && nav.dots.notifications;
         return (
-          <Pressable
-            key={t.view}
-            accessibilityRole="tab"
-            accessibilityState={{ selected: on }}
-            accessibilityLabel={dot ? `${t.label}, new` : t.label}
-            onPress={() => { Haptics.selectionAsync().catch(() => {}); onPick(t.view); }}
-            style={({ pressed }) => [styles.tab, pressed && { opacity: 0.6 }]}
-            hitSlop={4}
-          >
-            <View style={[styles.pill, on && { backgroundColor: colors.accentSoft }]}>
-              <SvgXml xml={iconXml(t)} width={22} height={22} color={tint} />
-              {dot ? <View style={[styles.dot, { backgroundColor: colors.alert, borderColor: colors.panel }]} /> : null}
-            </View>
-            <Text numberOfLines={1} maxFontSizeMultiplier={1.4} style={[styles.label, { color: on ? colors.accent : colors.mute }]}>{t.label}</Text>
-          </Pressable>
+          <View key={tab.view} style={home ? styles.center : styles.side}>
+            {visible && <Pressable
+              accessibilityRole="tab"
+              accessibilityState={{ selected }}
+              accessibilityLabel={tab.label + (unread ? ', unread' : '')}
+              onPress={() => { Haptics.selectionAsync().catch(() => {}); onPick(tab.view); }}
+              style={({ pressed }) => [styles.button, {
+                backgroundColor: selected || pressed ? colors.accentSoft : home ? colors.panel : colors.bg,
+                borderWidth: home ? 1 : 0, borderColor: selected ? colors.accent : colors.line,
+              }]}
+            >
+              <SvgXml xml={iconXml(tab)} width={23} height={23} color={selected ? colors.accent : colors.fg2} accessible={false} />
+              {unread && <View style={[styles.dot, { backgroundColor: colors.alert, borderColor: colors.bg }]} />}
+            </Pressable>}
+          </View>
         );
       })}
     </View>
@@ -42,9 +42,9 @@ export function TabBar({ view, dots, hidden, colors, onPick }: Props) {
 }
 
 const styles = StyleSheet.create({
-  bar: { flexDirection: 'row', borderTopWidth: StyleSheet.hairlineWidth, paddingTop: 6 },
-  tab: { flex: 1, alignItems: 'center', minHeight: 48, justifyContent: 'center' },
-  pill: { width: 56, height: 30, borderRadius: 15, alignItems: 'center', justifyContent: 'center' },
-  dot: { position: 'absolute', top: 1, left: 38, width: 9, height: 9, borderRadius: 5, borderWidth: 2 },
-  label: { fontSize: 12, fontWeight: '600', marginTop: 2 }, // look.css .tabbar a: 600 12px
+  bar: { flexDirection: 'row', alignItems: 'center', paddingTop: 6, borderTopWidth: 1 },
+  side: { flex: 1, alignItems: 'center' },
+  center: { width: 56, alignItems: 'center' },
+  button: { width: 48, height: 48, alignItems: 'center', justifyContent: 'center', borderRadius: 24 },
+  dot: { position: 'absolute', top: 5, right: 5, width: 13, height: 13, borderRadius: 7, borderWidth: 2 },
 });
