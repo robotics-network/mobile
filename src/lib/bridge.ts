@@ -7,9 +7,9 @@
 // BRIDGE_VERSION goes up when a message changes shape. The website reads window.RNApp.bridge and keeps
 // answering older versions, because people update apps slowly.
 
-export const BRIDGE_VERSION = 1;
+export const BRIDGE_VERSION = 2;
 
-export type NavMessage = { type: 'nav'; view: string; dots: { chat: boolean; messages: boolean }; hidden: string[] };
+export type NavMessage = { type: 'nav'; view: string; dots: { chat: boolean; messages: boolean; notifications?: boolean }; hidden: string[] };
 export type ThemeMessage = { type: 'theme'; dark: boolean };
 export type ShareMessage = { type: 'share'; url: string; title: string };
 export type BridgeMessage = NavMessage | ThemeMessage | ShareMessage;
@@ -25,7 +25,8 @@ export function parseMessage(raw: string): BridgeMessage | null {
   if (m.type === 'nav') {
     const view = typeof m.view === 'string' && VIEW.test(m.view) ? m.view : 'home';
     const hidden = Array.isArray(m.hidden) ? m.hidden.filter((v: unknown) => typeof v === 'string' && VIEW.test(v)).slice(0, 20) : [];
-    const dots = { chat: !!m.dots?.chat, messages: !!m.dots?.messages };
+    const dots = { chat: !!m.dots?.chat, messages: !!m.dots?.messages,
+      ...(typeof m.dots?.notifications === 'boolean' ? { notifications: m.dots.notifications } : {}) };
     return { type: 'nav', view, dots, hidden };
   }
   if (m.type === 'theme') return { type: 'theme', dark: !!m.dark };

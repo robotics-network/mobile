@@ -9,8 +9,8 @@ function mode(view: string, hidden: string[] = [], width = 390) {
   return navigationMode(nav, width);
 }
 
-test('one centered Home only after the website hands navigation to the app', () => {
-  assert.deepEqual(TABS.map(t => t.view), ['home']);
+test('Chat, Home and Notifications only after the website hands navigation to the app', () => {
+  assert.deepEqual(TABS.map(t => t.view), ['chat','home','notifications']);
   assert.equal(navigationMode(null, 390).home, false);
   assert.equal(mode('events').home, true);
   assert.equal(mode('events', [], 901).home, false);

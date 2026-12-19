@@ -7,7 +7,9 @@ import type { NavMessage } from './bridge';
 export type Tab = { view: string; label: string; icon: string };
 
 export const TABS: Tab[] = [
+  { view: 'chat', label: 'Chat', icon: '<path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z"/>' },
   { view: 'home', label: 'Home', icon: '<path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/>' },
+  { view: 'notifications', label: 'Notifications', icon: '<path d="M6 8a6 6 0 1 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/>' },
 ];
 
 export function iconXml(tab: Tab): string {

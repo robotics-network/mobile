@@ -5,7 +5,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ComponentRef } 
 import { ActivityIndicator, BackHandler, Linking, Platform, Share, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { WebView, type WebViewNavigation } from 'react-native-webview';
-import { injectedBefore, homeScript, pageBackScript, type NavMessage, parseMessage, userAgentSuffix } from '../lib/bridge';
+import { injectedBefore, goToView, homeScript, pageBackScript, type NavMessage, parseMessage, userAgentSuffix } from '../lib/bridge';
 import { PLATFORM, ROOT, VERSION } from '../lib/config';
 import { classify, isAppPage, isOurs, networkUrl, slugOf } from '../lib/links';
 import { saveNetwork, type SavedNetwork } from '../lib/store';
@@ -73,7 +73,9 @@ export function Shell({ network, startUrl }: Props) {
     if (slug && slug !== network.slug) saveNetwork({ slug, name: slug });
   }, [extra, network.slug]);
 
-  const pickHome = useCallback(() => web.current?.injectJavaScript(homeScript), []);
+  const pickTab = useCallback((view: string) => {
+    web.current?.injectJavaScript(view === 'home' ? homeScript : goToView(view));
+  }, []);
 
   const retry = () => { setFailed(false); web.current?.reload(); };
 
@@ -122,7 +124,7 @@ export function Shell({ network, startUrl }: Props) {
         />
         {failed || offline ? <Offline colors={colors} offline={offline} onRetry={retry} /> : null}
       </View>
-      {tabs && nav ? <TabBar view={nav.view} colors={colors} onPick={pickHome} /> : null}
+      {tabs && nav ? <TabBar nav={nav} colors={colors} onPick={pickTab} /> : null}
     </SafeAreaView>
   );
 }

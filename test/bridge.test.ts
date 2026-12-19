@@ -8,6 +8,13 @@ test('nav messages are cleaned', () => {
   assert.equal((parseMessage(JSON.stringify({ type: 'nav', view: "x');alert(1)//" })) as any).view, 'home');
 });
 
+test('v2 preserves the notification dot and still understands v1', () => {
+  const note = parseMessage(JSON.stringify({ type:'nav', view:'notifications', dots:{notifications:true} }));
+  assert.ok(note?.type === 'nav' && note.dots.notifications);
+  const old = parseMessage(JSON.stringify({ type:'nav', view:'home' }));
+  assert.ok(old?.type === 'nav' && old.dots.notifications === undefined);
+});
+
 test('bad input is dropped', () => {
   assert.equal(parseMessage('not json'), null);
   assert.equal(parseMessage(JSON.stringify({ type: 'eval', code: '1' })), null);
@@ -22,6 +29,6 @@ test('scripts the app runs in the page only ever take safe view names', () => {
   assert.match(pageBackScript, /new Event\('rn-back'\)/);
   assert.match(goToView('events'), /#events/);
   assert.match(goToView("x';alert(1)//"), /#home/);
-  assert.match(injectedBefore('ios', '1.0.0'), /"bridge":1/);
-  assert.match(userAgentSuffix('android', '1.2.0'), /^RoboticsNetworkApp\/1\.2\.0 \(android; bridge 1\)$/);
+  assert.match(injectedBefore('ios', '1.0.0'), /"bridge":2/);
+  assert.match(userAgentSuffix('android', '1.2.0'), /^RoboticsNetworkApp\/1\.2\.0 \(android; bridge 2\)$/);
 });

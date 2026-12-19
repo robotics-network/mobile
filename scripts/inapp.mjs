@@ -25,7 +25,7 @@ let chromium;
 try { ({ chromium } = require('playwright')); } catch { ({ chromium } = await import('playwright')); }
 
 const platform = arg('platform','ios');
-const UA = platform === 'android' ? 'Mozilla/5.0 (Linux; Android 15) AppleWebKit/537.36 Chrome/131.0 Mobile Safari/537.36 RoboticsNetworkApp/1.0.0 (android; bridge 1)' : 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148 RoboticsNetworkApp/1.0.0 (ios; bridge 1)';
+const UA = platform === 'android' ? 'Mozilla/5.0 (Linux; Android 15) AppleWebKit/537.36 Chrome/131.0 Mobile Safari/537.36 RoboticsNetworkApp/1.0.0 (android; bridge 2)' : 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148 RoboticsNetworkApp/1.0.0 (ios; bridge 2)';
 const resolver = arg('resolver', '');
 const browser = await chromium.launch({
   ...(process.env.CHROME ? { executablePath: process.env.CHROME } : {}),
@@ -39,7 +39,7 @@ const ctx = await browser.newContext({
 await ctx.addInitScript((platform) => {
   window.__appMessages = [];
   window.ReactNativeWebView = { postMessage: (m) => window.__appMessages.push(JSON.parse(m)) };
-  window.RNApp = { platform, version: '1.0.0', bridge: 1 };
+  window.RNApp = { platform, version: '1.0.0', bridge: 2 };
 }, platform);
 if (flag('dark')) await ctx.addCookies([{ name: 'rn_theme', value: 'dark', url: base }]);
 const page = await ctx.newPage();
@@ -61,6 +61,7 @@ for (const v of views) {
     const nav = [...window.__appMessages].reverse().find((m) => m.type === 'nav');
     return { nav, webTabbar: vis(document.getElementById('tabbar')), install: vis(document.querySelector('.rn-inst')), view };
   }, v);
+  ok('notification and chat dots reach the app', typeof r.nav?.dots?.notifications === 'boolean' && typeof r.nav?.dots?.chat === 'boolean');
   ok(`#${v}: the app is told this view`, r.nav?.view === v, JSON.stringify(r.nav || {}));
   ok(`#${v}: the web tab bar is hidden (the app draws it)`, !r.webTabbar);
   ok(`#${v}: no "Get the app" banner inside the app`, !r.install);

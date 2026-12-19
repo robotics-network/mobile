@@ -20,7 +20,7 @@ const problems: string[] = [];
 // 1. Tab bar
 const html = read('public/app.html');
 const nav = /<nav class="tabbar"[\s\S]*?<\/nav>/.exec(html)?.[0] || '';
-const web = [...nav.matchAll(/data-v="([a-z]+)"><span class="tpill"><svg[^>]*>([\s\S]*?)<\/svg><\/span>([^<]+)/g)].map((m) => ({ view: m[1], icon: m[2], label: m[3].trim() }));
+const web = [...nav.matchAll(/data-v="([a-z]+)"><span class="tpill"><svg[^>]*>([\s\S]*?)<\/svg><\/span><span class="sr">([^<]+)/g)].map((m) => ({ view: m[1], icon: m[2], label: m[3].trim() }));
 if (!web.length) problems.push('tabs: could not read <nav id="tabbar"> in public/app.html (did its markup change? update scripts/parity.ts)');
 if (web.map((t) => t.view).join() !== TABS.map((t) => t.view).join()) problems.push(`tabs: website has [${web.map((t) => t.view)}], app has [${TABS.map((t) => t.view)}] (src/lib/tabs.ts)`);
 for (const w of web) {
